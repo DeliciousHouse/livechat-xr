@@ -354,6 +354,51 @@ class Runtime(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(delays[1], 3600)
         self.assertEqual(self.net.store.channels()[0]["handle"], "renamed")
 
+    async def test_stuck_collector_times_out_and_polling_continues(self):
+        # protects: a hung worker call is abandoned and logged, not a silent freeze (Dec 4 2026).
+        await asyncio.to_thread(self.net.store.initialize)
+        release = threading.Event()
+        self.addCleanup(release.set)
+        calls = []
+        def collect():
+            calls.append(1)
+            if len(calls) == 1: release.wait(5)
+            return [row()]
+        delays = []
+        async def sleep(delay):
+            delays.append(delay)
+            if len(delays) == 2: self.net.stopping.set()
+        with mock.patch.object(network, "POLL_TIMEOUT", 0.05), \
+                mock.patch.object(self.net, "collect_twitch", collect), \
+                mock.patch.object(network.asyncio, "sleep", sleep):
+            with self.assertLogs("network", level="WARNING") as logs:
+                await self.net.poll("twitch")
+        release.set()
+        self.assertIn("twitch collector: TimeoutError", " ".join(logs.output))
+        self.assertEqual(len(calls), 2)
+        self.assertGreater(self.net.snapshot()["sources"]["twitch"]["last_success"], 0)
+
+    async def test_stuck_maintenance_step_times_out_and_loop_continues(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        ticks = []
+        def expire():
+            ticks.append(1)
+            if len(ticks) == 1: release.wait(5)
+        async def sleep(_):
+            if len(ticks) >= 2: self.net.stopping.set()
+        with mock.patch.object(network, "MAINTAIN_TIMEOUT", 0.05), \
+                mock.patch.object(self.net.store, "expire", expire), \
+                mock.patch.object(self.net, "check_incidents", new=mock.AsyncMock()), \
+                mock.patch.object(self.net, "surface_tick", new=mock.AsyncMock()), \
+                mock.patch.object(self.net, "check_alerts", new=mock.AsyncMock()), \
+                mock.patch.object(network.asyncio, "sleep", sleep):
+            with self.assertLogs("network", level="WARNING") as logs:
+                await self.net.maintain()
+        release.set()
+        self.assertIn("Discovery maintenance: TimeoutError", " ".join(logs.output))
+        self.assertGreaterEqual(len(ticks), 2)
+
     async def test_identity_uses_normalizer_and_official_youtube_not_scrape(self):
         with mock.patch.object(network.chat, "resolve_identity", return_value={"id": "42", "handle": "renamed"}) as resolve:
             self.assertEqual((await self.net.resolve_identity("twitch", "https://twitch.tv/streamer"))["id"], "42")
@@ -430,6 +475,31 @@ class Collectors(unittest.TestCase):
         with mock.patch.object(network.chat, "_twitch_access", return_value="synthetic"), \
                 mock.patch.object(self.net, "api", side_effect=pages):
             with self.assertRaises(ValueError): self.net.collect_twitch()
+
+    def test_twitch_401_drops_cached_token_so_next_poll_refreshes(self):
+        # protects: a revoked app token is not reused until expiry (Nov 30-Dec 6 2026 401 loop).
+        refused = network.HTTPFailure(401)
+        with mock.patch.object(network.chat, "_twitch_token", ("revoked", time.time() + 3600)), \
+                mock.patch.object(self.net, "api", side_effect=refused):
+            with self.assertRaises(network.HTTPFailure): self.net.collect_twitch()
+            self.assertEqual(network.chat._twitch_token, ("", 0.0))
+        with mock.patch.object(network.chat, "_twitch_token", ("current", time.time() + 3600)), \
+                mock.patch.object(self.net, "api", side_effect=network.HTTPFailure(500)):
+            with self.assertRaises(network.HTTPFailure): self.net.collect_twitch()
+            self.assertEqual(network.chat._twitch_token[0], "current")
+
+    def test_twitch_forget_keeps_a_newer_token(self):
+        with mock.patch.object(network.chat, "_twitch_token", ("newer", time.time() + 3600)):
+            network.chat._twitch_forget("revoked")
+            self.assertEqual(network.chat._twitch_token[0], "newer")
+
+    def test_twitch_identity_401_drops_cached_token(self):
+        error = urllib.error.HTTPError("https://example.test", 401, "unauthorized", {}, io.BytesIO(b'{}'))
+        with mock.patch.dict(os.environ, TWITCH_CLIENT_ID="synthetic", TWITCH_CLIENT_SECRET="synthetic"), \
+                mock.patch.object(network.chat, "_twitch_token", ("revoked", time.time() + 3600)), \
+                mock.patch.object(network.chat.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(urllib.error.HTTPError): network.chat.resolve_identity("twitch", "streamer")
+            self.assertEqual(network.chat._twitch_token, ("", 0.0))
 
     def test_youtube_pages_live_game_and_unknown_audience(self):
         def video(cid, title=network.GAME, **live):

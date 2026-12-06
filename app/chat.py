@@ -249,6 +249,17 @@ def _twitch_access() -> str:
         return _twitch_token[0]
 
 
+def _twitch_forget(token: str) -> None:
+    """Drop a cached app token that Twitch rejected, so the next call fetches a new one.
+
+    Twitch can revoke an app token before its expiry; without this the relay keeps
+    sending the rejected token (HTTP 401) until expires_in runs out."""
+    global _twitch_token
+    with _twitch_lock:
+        if _twitch_token[0] == token:
+            _twitch_token = ("", 0.0)
+
+
 def resolve_identity(platform: str, handle: str, identity: dict | None = None) -> dict | None:
     """Best-effort permanent ID + current handle. Callers retain a known ID on lookup failures."""
     identity = identity or {}
@@ -256,11 +267,16 @@ def resolve_identity(platform: str, handle: str, identity: dict | None = None) -
         if not (os.environ.get("TWITCH_CLIENT_ID") and os.environ.get("TWITCH_CLIENT_SECRET")):
             return None
         q = {"id": identity["id"]} if identity.get("id") else {"login": handle.lstrip("@#")}
+        token = _twitch_access()
         req = urllib.request.Request("https://api.twitch.tv/helix/users?" + urllib.parse.urlencode(q),
                                      headers={"Client-ID": os.environ["TWITCH_CLIENT_ID"],
-                                              "Authorization": "Bearer " + _twitch_access()})
-        with urllib.request.urlopen(req, timeout=10) as r:
-            users = json.load(r).get("data", [])
+                                              "Authorization": "Bearer " + token})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                users = json.load(r).get("data", [])
+        except urllib.error.HTTPError as e:
+            if e.code == 401: _twitch_forget(token)
+            raise
         return {"id": users[0]["id"], "handle": users[0]["login"]} if users else None
     if platform == "youtube":
         path = "channel/" + identity["id"] if identity.get("id") else handle
