@@ -27,7 +27,10 @@ log = logging.getLogger("network")
 REQUIRED = ("DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "POP1_LIVE_APPLICATION_ID", "TWITCH_CLIENT_ID",
             "TWITCH_CLIENT_SECRET", "YOUTUBE_API_KEY", "POP1_LIVE_GUILD_ID", "POP1_LIVE_CHANNEL_ID",
             "POP1_LIVE_FOUNDER_ID")
-INTERVALS = {"twitch": 300, "youtube": 900}
+# YouTube polls every 30 minutes: at 15 the default 10,000-unit daily quota (search.list is 100 units)
+# ran out around 6:30 PM Pacific on Dec 6 and Dec 7, so evening streams went undiscovered until the
+# midnight Pacific reset. Lower this again once the requested quota increase is granted.
+INTERVALS = {"twitch": 300, "youtube": 1800}
 # A collector or maintenance step that runs longer than this is abandoned and logged, so one
 # stuck worker call cannot silently stop discovery (Dec 4 2026: polls and incident DMs froze).
 POLL_TIMEOUT = 300
