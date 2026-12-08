@@ -60,11 +60,14 @@ enforce listing ownership, fresh channel proof and separate founder authority.
   maintenance task; snapshot/restore apply removal expiry independently.
 - `listing(listing_id)`, `channels()`: detached internal records, **not public
   eligibility APIs**. Do not display their collector-only/unbound entries.
-- `live_channels(now=None)`: verified/consenting/reviewed current channels younger
-  than 30 minutes, with independent raw viewer counts (including `None`). Used
-  by C for per-platform labels/links. No TikTok presence.
-- `discovery(now=None)`: one primary row per eligible listing. First live platform
-  in Twitch → YouTube order is selected **before** count filtering. Primary must
+- `live_channels(now=None, *, limit=None, inspection=False)`: verified, consenting,
+  reviewed channels with raw viewer counts (including `None`). Operational
+  presence is strictly under 30 minutes for Twitch and 41 minutes for YouTube.
+  Inspection keeps the strict under-30-minute window for both sources. Freshness
+  is applied before the row limit. No TikTok presence or change to ownership proof.
+- `discovery(now=None, *, limit=None, inspection=False)`: one primary row per eligible
+  listing. After freshness filtering, the first live platform in Twitch → YouTube
+  order is selected **before** count filtering. Primary must
   be Pop1 with a known 0–10 raw count. Unknown never becomes zero, never uses a
   known secondary or a peak. No cross-platform sum/max. C owns the complete list
   renderer, freshness copy and downstream matching/notification eligibility.
@@ -83,11 +86,17 @@ enforce listing ownership, fresh channel proof and separate founder authority.
 `None`). C consumes this exact state; do not create another incident timer.
 `record_poll(platform, *, error=None, now=None)` is the poll transition.
 `check_incidents(now=None)` attempts one founder notification on entry/recovery.
-`maintain()` performs off-loop expiry and incident checks in the existing runtime.
-Pacific 18:00 inclusive / 23:00 exclusive, 15-minute stale entry, two consecutive
-successful polls for recovery; failures reset the streak. Source state is in memory
-and restarts begin a new monitoring epoch. Founder delivery failure is logged,
-not retried on every maintenance tick. Discord transport retains bounded 429 retry.
+Incidents open from Pacific 18:00 inclusive to 23:00 exclusive at 15 minutes
+without success for Twitch and 41 minutes for YouTube (also the admin freshness
+limits). YouTube's sample timestamp precedes upsert, so its limit covers the
+30-minute completed-poll interval, two five-minute budgets (upsert and the next
+collection), and one minute of scheduling slack. Recovery requires two consecutive
+successful polls and a current last success; failures reset the streak. Source
+state is in memory; restarts begin a new monitoring epoch. `maintain()` runs
+off-loop expiry, incident checks, surface refresh and alerts. An incident step
+that exceeds 60 seconds logs the timeout and does not skip surface refresh or
+alerts. Founder delivery failures do not retry on every maintenance tick;
+Discord transport retains its existing bounded 429 retry.
 Pinned `tzdata` supplies IANA data on Windows; timezone logic is stdlib `zoneinfo`.
 
 Required discovery names: `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`,
@@ -221,8 +230,9 @@ completion and verify its merge SHA on main before editing these hotspots.
 - `Network.resolve_go(opaque_id)` is synchronous for threaded HTTP handlers.
   Returns an allowlisted platform HTTPS destination or `None`. Renderer-generated
   random 128-bit mappings hold listing/platform/stream/destination, expiry and
-  publication state **in memory only**. Expiry is at most the 30-minute live-data
-  visibility window (never beyond 24 hours); removal/restart invalidates links.
+  publication state **in memory only**. Expiry follows the operational live-data
+  window (Twitch 30 minutes, YouTube 41 minutes, never beyond 24 hours). The
+  inspector uses its separate 30-minute evidence window. Removal/restart invalidates links.
   Resolution rechecks current verified consent/stream and exact destination.
   `/go/<id>` returns immediate 302/404, no-store/no-referrer, zero response body,
   no cookie, analytics, redirect access-log trail, or management token. Queries,

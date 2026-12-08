@@ -1111,8 +1111,10 @@ def network_incidents() -> str:
         return ('<section id="network-incidents" class="box network-incidents" aria-label="Service incidents">'
                 f'<p><strong>Chat relay: {"running" if running else "not running"}</strong></p><ul>'
                 + "".join(f'<li><span aria-hidden="true">⚠</span> {e(p)}</li>' for p in problems) + '</ul></section>')
-    current = bool(state["sources"]) and all(s["last_success"] > time.time() - 900 and not s["error"]
-                                            for s in state["sources"].values())
+    now = time.time()
+    current = bool(state["sources"]) and all(s["last_success"] and not s["error"]
+                                            and now - s["last_success"] < network.SOURCE_FRESHNESS[p]
+                                            for p, s in state["sources"].items())
     return '<p class="network-summary">Discovery: ' + ("all sources current" if current else "waiting for first successful polls or retry") + '</p>'
 
 

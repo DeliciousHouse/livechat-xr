@@ -104,7 +104,7 @@ class Projection:
                 watches = {}
                 destinations = {c['destination'] for r in rows for c in r['channels']}
                 for key in re.findall(r'/go/(' + TOKEN + r')', rendered):
-                    destination = self.presenter.resolve_go(key, limit=201)
+                    destination = self.presenter.resolve_go(key, limit=201, inspection=True)
                     if destination in destinations: watches[key] = destination
                 packet.update(availability='available' if rows else 'observed-empty', eligible_count=len(rows),
                               unknown_primary_count=unknown, rows=rows, text=rendered, watches=watches)

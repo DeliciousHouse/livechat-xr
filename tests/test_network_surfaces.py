@@ -145,7 +145,10 @@ class Surfaces(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await n.render_live(self.now))["content"], "Pop1 Live is paused — back soon.")
         n.enabled = True
         self.assertIn("The list updates <t:", (await n.render_live(evening(hour=2), scheduled=True))["content"])
-        self.assertIn("No small Pop1 streams live right now", (await n.render_live(self.now + 1801))["content"])
+        text = (await n.render_live(self.now + 1800))["content"]
+        self.assertNotIn("Watch on Twitch", text)
+        self.assertIn("Watch on YouTube", text)
+        self.assertIn("No small Pop1 streams live right now", (await n.render_live(self.now + 2460))["content"])
         # Large fixture uses the real renderer and keeps complete rows/footer within Discord's limit.
         for i in range(30):
             self.enroll(owner=str(100 + i), handle=f"name{i}", pid=str(100 + i))
