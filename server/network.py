@@ -27,7 +27,14 @@ log = logging.getLogger("network")
 REQUIRED = ("DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "POP1_LIVE_APPLICATION_ID", "TWITCH_CLIENT_ID",
             "TWITCH_CLIENT_SECRET", "YOUTUBE_API_KEY", "POP1_LIVE_GUILD_ID", "POP1_LIVE_CHANNEL_ID",
             "POP1_LIVE_FOUNDER_ID")
-INTERVALS = {"twitch": 300, "youtube": 900}
+# YouTube polls every 30 minutes: at 15 the default 10,000-unit daily quota (search.list is 100 units)
+# ran out around 6:30 PM Pacific on Dec 6 and Dec 7, so evening streams went undiscovered until the
+# midnight Pacific reset. Lower this again once the requested quota increase is granted.
+INTERVALS = {"twitch": 300, "youtube": 1800}
+# A collector or maintenance step that runs longer than this is abandoned and logged, so one
+# stuck worker call cannot silently stop discovery (Dec 4 2026: polls and incident DMs froze).
+POLL_TIMEOUT = 300
+MAINTAIN_TIMEOUT = 60
 GAME = "Population: ONE"
 COMMANDS = [
     {"name": "network-status", "description": "Check private Pop1 discovery status", "type": 1},
@@ -581,10 +588,10 @@ class Network:
     async def maintain(self):
         while not self.stopping.is_set():
             try:
-                await self.offload(self.store.expire)
+                await asyncio.wait_for(self.offload(self.store.expire), MAINTAIN_TIMEOUT)
                 await self.check_incidents()
-                await self.surface_tick()
-                await self.check_alerts()
+                await asyncio.wait_for(self.surface_tick(), MAINTAIN_TIMEOUT)
+                await asyncio.wait_for(self.check_alerts(), MAINTAIN_TIMEOUT)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -657,11 +664,11 @@ class Network:
         while not self.stopping.is_set():
             delay = INTERVALS[platform]
             try:
-                rows = await self.offload(getattr(self, "collect_" + platform))
+                rows = await asyncio.wait_for(self.offload(getattr(self, "collect_" + platform)), POLL_TIMEOUT)
                 if self.stopping.is_set():
                     return
                 now = time.time()
-                await self.offload(self.store.upsert_presence, platform, rows, now)
+                await asyncio.wait_for(self.offload(self.store.upsert_presence, platform, rows, now), POLL_TIMEOUT)
                 self.record_poll(platform, now=now)
                 failures = 0
             except asyncio.CancelledError:
@@ -698,6 +705,13 @@ class Network:
             raise HTTPFailure(exc.code, retry_delay(exc.headers.get("Retry-After", 0))) from None
         headers = {"Client-ID": self.config["TWITCH_CLIENT_ID"], "Authorization": "Bearer " + token}
         base = "https://api.twitch.tv/helix/"
+        try:
+            return self._collect_twitch(base, headers)
+        except HTTPFailure as exc:
+            if exc.status == 401: chat._twitch_forget(token)
+            raise
+
+    def _collect_twitch(self, base, headers):
         games = self.api(base + "games", {"name": GAME}, headers)["data"]
         game_id = next(g["id"] for g in games if g["name"].casefold() == GAME.casefold())
         rows, cursor, seen = {}, "", set()
@@ -1078,10 +1092,14 @@ class Network:
         if platform == "twitch":
             token = await self.offload(chat._twitch_access)
             headers = {"Client-ID": self.config["TWITCH_CLIENT_ID"], "Authorization": "Bearer " + token}
-            users = await self.offload(self.api, "https://api.twitch.tv/helix/users", {"login": handle}, headers)
-            user = next((u for u in users["data"] if u["id"] == platform_id), None)
-            if not user: return False
-            channels = await self.offload(self.api, "https://api.twitch.tv/helix/channels", {"broadcaster_id": platform_id}, headers)
+            try:
+                users = await self.offload(self.api, "https://api.twitch.tv/helix/users", {"login": handle}, headers)
+                user = next((u for u in users["data"] if u["id"] == platform_id), None)
+                if not user: return False
+                channels = await self.offload(self.api, "https://api.twitch.tv/helix/channels", {"broadcaster_id": platform_id}, headers)
+            except HTTPFailure as exc:
+                if exc.status == 401: chat._twitch_forget(token)
+                raise
             return code in user.get("description", "") or any(code in c.get("title", "") for c in channels["data"])
         params = dict(part="snippet", id=platform_id, key=self.config["YOUTUBE_API_KEY"])
         body = await self.offload(self.api, "https://www.googleapis.com/youtube/v3/channels", params)
