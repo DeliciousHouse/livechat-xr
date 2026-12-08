@@ -38,32 +38,32 @@ class Incidents(unittest.IsolatedAsyncioTestCase):
 
     async def test_independent_incidents_startup_repeats_and_two_good_polls(self):
         n, t = self.net, self.now
-        n.record_poll("twitch", now=t + 899)
-        await n.check_incidents(t + 899)
+        n.record_poll("twitch", now=t + 2459)
+        await n.check_incidents(t + 2459)
         self.assertFalse(n.snapshot()["sources"]["youtube"]["delayed"])
-        await n.check_incidents(t + 900)
+        await n.check_incidents(t + 2460)
         state = n.snapshot()
         self.assertTrue(state["sources"]["youtube"]["delayed"])
         self.assertFalse(state["sources"]["twitch"]["delayed"])
         self.assertEqual(n.notify_founder.await_count, 1)
-        await n.check_incidents(t + 901)
+        await n.check_incidents(t + 2461)
         self.assertEqual(n.notify_founder.await_count, 1)
-        n.record_poll("youtube", now=t + 902)
-        await n.check_incidents(t + 902)
+        n.record_poll("youtube", now=t + 2462)
+        await n.check_incidents(t + 2462)
         self.assertTrue(n.snapshot()["sources"]["youtube"]["delayed"])
-        n.record_poll("youtube", error=RuntimeError("secret URL must not appear"), now=t + 903)
+        n.record_poll("youtube", error=RuntimeError("secret URL must not appear"), now=t + 2463)
         self.assertNotIn("secret", str(n.snapshot()))
-        n.record_poll("youtube", now=t + 904)
-        await n.check_incidents(t + 904)
+        n.record_poll("youtube", now=t + 2464)
+        await n.check_incidents(t + 2464)
         self.assertTrue(n.snapshot()["sources"]["youtube"]["delayed"])
-        n.record_poll("youtube", now=t + 905)
-        await n.check_incidents(t + 905)
+        n.record_poll("youtube", now=t + 2465)
+        await n.check_incidents(t + 2465)
         self.assertFalse(n.snapshot()["sources"]["youtube"]["delayed"])
         self.assertEqual(n.notify_founder.await_count, 2)
         self.assertIn("recovered", n.notify_founder.call_args.args[0])
         # A detached snapshot is not a second mutable source of truth.
         state["sources"]["youtube"]["delayed"] = False
-        await n.check_incidents(t + 1806)
+        await n.check_incidents(t + 4925)
         self.assertTrue(n.snapshot()["sources"]["youtube"]["delayed"])
         self.assertEqual(n.notify_founder.await_count, 4)  # both sources now stale
 
@@ -92,8 +92,8 @@ class Incidents(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(payload["content"].startswith("Pop1 Live:"))
         self.assertEqual(payload["allowed_mentions"], {"parse": []})
         n.notify_founder = mock.AsyncMock(side_effect=RuntimeError("private"))
-        await n.check_incidents(self.now + 900)
-        await n.check_incidents(self.now + 901)
+        await n.check_incidents(self.now + 2460)
+        await n.check_incidents(self.now + 2461)
         self.assertEqual(n.notify_founder.await_count, 2)  # one attempt per source, never per tick
 
     async def test_runtime_maintenance_and_real_poll_use_same_state(self):
@@ -286,7 +286,7 @@ class AdminHTTP(unittest.TestCase):
         with mock.patch.object(server.loop, "is_running", return_value=True): page = self.get()
         self.assertNotIn('id="network-incidents"', page)
         self.assertIn("Discovery: all sources current", page)
-        self.net.sources["youtube"]["last_success"] = time.time() - 901
+        self.net.sources["youtube"]["last_success"] = time.time() - 2461
         with mock.patch.object(server.loop, "is_running", return_value=True): page = self.get()
         self.assertNotIn("all sources current", page)
         self.net.store.upsert_presence("twitch", [row()], time.time())

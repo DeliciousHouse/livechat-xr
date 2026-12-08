@@ -1,4 +1,4 @@
-"""Run from the repo root: python -B -m unittest -v test_review_discovery_cadence."""
+"""Run from the repo root: python -B -m unittest -v tests.test_review_discovery_cadence."""
 import asyncio
 import tempfile
 import unittest
@@ -49,7 +49,12 @@ class DiscoveryCadence(unittest.IsolatedAsyncioTestCase):
         async def stop_after_tick(_):
             n.stopping.set()
             await sleeper(0)
-        with mock.patch.object(network, 'MAINTAIN_TIMEOUT', 0.03), \
+        # The short budget targets the stalled incident, not thread/SQLite startup.
+        # Stub the other steps here so evening runs also stay offline.
+        with mock.patch.object(n, 'offload', new_callable=mock.AsyncMock), \
+                mock.patch.object(n, 'surface_tick', new_callable=mock.AsyncMock), \
+                mock.patch.object(n, 'check_alerts', new_callable=mock.AsyncMock), \
+                mock.patch.object(network, 'MAINTAIN_TIMEOUT', 0.03), \
                 mock.patch.object(n, 'check_incidents', side_effect=stuck), \
                 mock.patch.object(network.asyncio, 'sleep', side_effect=stop_after_tick):
             task = asyncio.create_task(n.maintain())
