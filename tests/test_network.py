@@ -39,6 +39,20 @@ class Storage(unittest.TestCase):
         self.store = network.Store(Path(self.tmp.name) / "listings.db")
         self.store.initialize()
 
+    def test_youtube_stays_live_and_linkable_between_polls(self):
+        # Dec 13 2026: YouTube polls every 30 minutes, so a 30-minute freshness window dropped a live
+        # stream from /live and made its Watch link 404 before the next healthy poll.
+        start = time.time()
+        for platform, platform_id, handle in (("youtube", "UCyt", "@streamer"), ("twitch", "42", "streamer")):
+            self.store.upsert_presence(platform, [dict(row(handle), platform_id=platform_id)], start)
+            lid = [c for c in self.store.channels() if c["platform"] == platform][0]["listing_id"]
+            self.store.record_supplied_channel(lid, platform, handle)
+            self.store.bind_verified_channel(lid, platform, handle, platform_id)
+            self.store.set_listing(lid, opted_in=True, review_status="reviewed")
+        later = start + network.INTERVALS["youtube"] + 300
+        self.assertEqual([c["platform"] for c in self.store.live_channels(later)], ["youtube"])
+        self.assertEqual(self.store.live_channels(start + network.FRESH["youtube"] + 1), [])
+
     def test_removal_and_upsert_both_orders_and_rename(self):
         self.store.upsert_presence("twitch", [row()], 100)
         listing = self.store.channels()[0]["listing_id"]
