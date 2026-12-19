@@ -61,7 +61,8 @@ enforce listing ownership, fresh channel proof and separate founder authority.
 - `listing(listing_id)`, `channels()`: detached internal records, **not public
   eligibility APIs**. Do not display their collector-only/unbound entries.
 - `live_channels(now=None)`: verified/consenting/reviewed current channels younger
-  than 30 minutes, with independent raw viewer counts (including `None`). Used
+  than 30 minutes for Twitch or 60 minutes for YouTube, with independent raw
+  viewer counts (including `None`). Used
   by C for per-platform labels/links. No TikTok presence.
 - `discovery(now=None)`: one primary row per eligible listing. First live platform
   in Twitch → YouTube order is selected **before** count filtering. Primary must
@@ -221,8 +222,9 @@ completion and verify its merge SHA on main before editing these hotspots.
 - `Network.resolve_go(opaque_id)` is synchronous for threaded HTTP handlers.
   Returns an allowlisted platform HTTPS destination or `None`. Renderer-generated
   random 128-bit mappings hold listing/platform/stream/destination, expiry and
-  publication state **in memory only**. Expiry is at most the 30-minute live-data
-  visibility window (never beyond 24 hours); removal/restart invalidates links.
+  publication state **in memory only**. Links expire no later than the stream's
+  presence deadline (30 minutes after last seen for Twitch, 60 for YouTube, and
+  never beyond 24 hours); removal/restart invalidates links.
   Resolution rechecks current verified consent/stream and exact destination.
   `/go/<id>` returns immediate 302/404, no-store/no-referrer, zero response body,
   no cookie, analytics, redirect access-log trail, or management token. Queries,

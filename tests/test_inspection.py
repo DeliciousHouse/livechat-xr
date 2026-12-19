@@ -205,6 +205,36 @@ class Boundary(unittest.TestCase):
             self.assertFalse(self.net.enabled)
         self.assertTrue(attempts)
 
+    def test_existing_youtube_watch_survives_between_polls(self):
+        store = self.net.store
+        store.set_listing(self.lid, opted_in=False)
+        handle, channel, video = '@fixture', 'UCfixture', 'abcdefghijk'
+        store.upsert_presence('youtube', [dict(platform_id=channel, handle=handle,
+            stream_id=video, title='Synthetic', viewers=2, game=network.GAME)], self.now)
+        lid = next(c['listing_id'] for c in store.channels() if c['platform'] == 'youtube')
+        store.record_supplied_channel(lid, 'youtube', handle)
+        store.bind_verified_channel(lid, 'youtube', handle, channel)
+        store.set_listing(lid, opted_in=True, review_status='reviewed')
+        packet = self.viewer.read()
+        token = next(iter(packet['watches']))
+        path = '/go/' + token
+        self.assertEqual(self.request(path=path)[0], 303)
+        with mock.patch.object(network.time, 'time', return_value=self.now + 1860):
+            status, _, page = self.request()
+            watch, headers, _ = self.request(path=path)
+        with self.subTest(surface='/live'):
+            self.assertEqual(status, 200)
+            self.assertIn('Watch on YouTube', page, 'YouTube row missing from viewer after 31 minutes')
+        with self.subTest(surface='/go'):
+            self.assertEqual(watch, 303)
+            self.assertEqual(headers['Location'], 'https://www.youtube.com/watch?v=' + video)
+        with mock.patch.object(network.time, 'time', return_value=self.now + 3600):
+            self.assertEqual(self.request(path=path)[0], 410)
+            self.assertEqual(self.request()[0], 503)
+            packet['generated_at'] = self.inspection.utc(time.time())
+            with self.assertRaisesRegex(ValueError, 'expired observation'):
+                self.inspection.validate(self.inspection.encode(packet), REVISION, self.export.digest)
+
     def test_documented_projection_fields_match_real_boundary(self):
         import re
         doc = (Path(__file__).resolve().parents[1] / 'docs' / 'inspection.md').read_text(encoding='utf-8')

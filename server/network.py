@@ -31,6 +31,9 @@ REQUIRED = ("DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "POP1_LIVE_APPLICATION_ID
 # ran out around 6:30 PM Pacific on Dec 6 and Dec 7, so evening streams went undiscovered until the
 # midnight Pacific reset. Lower this again once the requested quota increase is granted.
 INTERVALS = {"twitch": 300, "youtube": 1800}
+# How long a stream counts as live after its last observation. It must outlast the poll interval,
+# or a YouTube stream drops off /live and its Watch link 404s between two healthy polls (Dec 13 2026).
+FRESH = {platform: max(1800, 2 * seconds) for platform, seconds in INTERVALS.items()}
 # A collector or maintenance step that runs longer than this is abandoned and logged, so one
 # stuck worker call cannot silently stop discovery (Dec 4 2026: polls and incident DMs froze).
 POLL_TIMEOUT = 300
@@ -439,7 +442,8 @@ class Store:
             return [dict(r) for r in db.execute("""SELECT c.*, p.title,p.viewers,p.stream_id,p.seen_at,p.game
                 FROM channels c JOIN listings l ON l.id=c.listing_id JOIN live_streams p ON p.channel_id=c.id
                 WHERE l.opted_in=1 AND l.review_status='reviewed' AND c.verified=1 AND p.live=1
-                AND p.seen_at>? ORDER BY c.listing_id,c.platform,c.id LIMIT ?""", (now - 1800, -1 if limit is None else limit))]
+                AND p.seen_at>(CASE c.platform WHEN 'youtube' THEN ? ELSE ? END)
+                ORDER BY c.listing_id,c.platform,c.id LIMIT ?""", (now - FRESH["youtube"], now - FRESH["twitch"], -1 if limit is None else limit))]
 
     def discovery(self, now=None, *, limit=None):
         # Twitch sorts before YouTube. Choose live primary BEFORE examining its count.
@@ -829,9 +833,9 @@ class Network:
             if opaque is None:
                 if len(self.go) >= 10000: return None
                 opaque = secrets.token_urlsafe(16)
-                self.go[opaque] = {"key": key, "expires": min(now + 86400, channel["seen_at"] + 1800), "posted": False}
+                self.go[opaque] = {"key": key, "expires": min(now + 86400, channel["seen_at"] + FRESH[channel["platform"]]), "posted": False}
             else:
-                self.go[opaque]["expires"] = min(now + 86400, channel["seen_at"] + 1800)
+                self.go[opaque]["expires"] = min(now + 86400, channel["seen_at"] + FRESH[channel["platform"]])
         return self.config.get("PUBLIC_URL", "https://livechat.deliciouswines.org").rstrip("/") + "/go/" + opaque
 
     def resolve_go(self, opaque_id, *, limit=None):
@@ -1108,7 +1112,7 @@ class Network:
             def observed_videos():
                 with self.store.connect() as db:
                     return [r[0] for r in db.execute("SELECT p.stream_id FROM live_streams p JOIN channels c ON c.id=p.channel_id "
-                        "WHERE c.platform='youtube' AND c.platform_id=? AND p.seen_at>?", (platform_id, time.time() - 1800))]
+                        "WHERE c.platform='youtube' AND c.platform_id=? AND p.seen_at>?", (platform_id, time.time() - FRESH["youtube"]))]
             video_ids = await self.offload(observed_videos)
         if not video_ids: return False
         body = await self.offload(self.api, "https://www.googleapis.com/youtube/v3/videos", dict(
