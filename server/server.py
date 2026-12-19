@@ -670,15 +670,16 @@ DISCORD_ICON = ('<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff" ari
 
 # The Quest shows a stock Meta notification from the Discord app (no custom styling); the body is one chat.batch().
 HOME = """<div class="hero">
-<h1 data-pretext>Stream chat on your Quest, <em>through Discord.</em></h1>
-<p class="sub" data-pretext>TikTok LIVE, Twitch, YouTube or any mix. No PC needed. Requires Discord on your Quest.</p>
-<figure style="margin:0"><div class="qn" role="img" aria-label="Example Quest notification from Discord in #stream-chat: Sam sent Rose x10, BigFan: nice shot!, Mike: GG, plus 2 more">
+<div class="qn" role="img" aria-label="Example Quest notification from Discord in #stream-chat: Sam sent Rose x10, BigFan: nice shot!, Mike: GG, plus 2 more">
 <div class="ic" aria-hidden="true">{icon}</div><div aria-hidden="true"><div class="hd"><b>Discord</b><span>now</span></div>
 <div class="ti">#stream-chat · LiveChat XR</div><div class="bd">🎁 Sam sent Rose x10
 BigFan: nice shot!
 Mike: GG
 +2 more</div></div></div>
-<figcaption class="cap" data-pretext>What you see in the headset: a normal Quest notification, mid-game.</figcaption></figure>
+<h1 data-pretext>Stream chat on your Quest, <em>through Discord.</em></h1>
+<p class="sub" data-pretext>You are mid-game, both hands on the controllers, and a message from your chat appears in front of you.</p>
+<p class="sub" data-pretext>TikTok LIVE, Twitch, YouTube or any mix. No PC needed. Requires Discord on your Quest.</p>
+<p class="cap" data-pretext>What you see in the headset: a normal Quest notification, mid-game.</p>
 {pricing}</div>
 {msg}
 <form class="card" method="post" action="/register" aria-label="Set up LiveChat XR for Discord">
