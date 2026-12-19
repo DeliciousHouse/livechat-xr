@@ -29,7 +29,7 @@ import network
 MAX_BYTES = 262144
 MAX_AGE = 15
 MAX_CHANNELS = 200
-ELIGIBILITY = 'Store.discovery/live_channels: verified, opted-in, reviewed; Pop1 primary 0–10; observation <1800s'
+ELIGIBILITY = 'Store.discovery/live_channels: verified, opted-in, reviewed; Pop1 primary 0–10; presence freshness by platform'
 TOKEN = r'[A-Za-z0-9_-]{22}'
 
 
@@ -165,7 +165,7 @@ def validate(body, expected_revision, expected_digest, now=None):
                 v = c[key]
                 if type(v) not in (int, float) or not math.isfinite(v) or not 0 < v <= generated:
                     raise ValueError('observation timestamp')
-            if now - c['seen_at'] >= 1800 or now - c['observed_at'] >= 86400: raise ValueError('expired observation')
+            if now - c['seen_at'] >= network.FRESH[c['platform']] or now - c['observed_at'] >= 86400: raise ValueError('expired observation')
             dest = network.safe_destination(c['destination'])
             if not dest or (c['platform'] == 'twitch') != dest.startswith('https://www.twitch.tv/'):
                 raise ValueError('destination')
