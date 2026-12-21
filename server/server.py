@@ -48,6 +48,14 @@ PAY_YEARLY = os.environ.get("PAY_YEARLY", "")
 BILLING_URL = os.environ.get("BILLING_URL", "")  # Stripe customer portal login link (manage / cancel)
 STRIPE_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 DONATE_URL = os.environ.get("DONATE_URL", "")  # set = free for everyone + a donate button (e.g. a Stripe pay-what-you-want link)
+# Public Stripe links belong together. Never route a self-hosted relay's donors to our account.
+XR_DONATE = "https://buy.stripe.com/8x200kaXv3rQ5XmcV90x203"
+XR_MONTHLY = {
+    3: "https://buy.stripe.com/00wcN68Pne6u1H62gv0x205",
+    5: "https://buy.stripe.com/9B600ke9H5zY3Pe8ET0x206",
+    10: "https://buy.stripe.com/6oUbJ2fdL2nM99y6wL0x207",
+    25: "https://buy.stripe.com/bJe5kEc1zgeC5Xm6wL0x208",
+}
 DISCORD_ID = os.environ.get("DISCORD_CLIENT_ID", "")  # "Log in or sign up with Discord" (needs PUBLIC_URL too)
 DISCORD_SECRET = os.environ.get("DISCORD_CLIENT_SECRET", "")
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")  # /admin?key=... lists who is signed up; unset = no admin page
@@ -617,6 +625,12 @@ color:#f2f2f2;font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;bo
 .cap{margin:8px 0 18px;font-size:13px;line-height:20px;color:var(--faint)}
 .chip{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--chip);border:1px solid #ffc44055;color:var(--accent-soft);font-size:14px;font-weight:600}
 .pricing{color:var(--text-2);margin:12px 0 0}
+.giving{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:8px 18px;margin-top:8px}
+.giving summary{color:var(--link);cursor:pointer;text-decoration:underline}
+.giving details[open]{flex-basis:100%;text-align:center}
+.amounts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+.amounts a{padding:10px 14px;border:1px solid var(--line-field);border-radius:12px;text-decoration:none;font-weight:600}
+.amounts a:hover{background:var(--chip)}
 .card{margin-top:28px;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:30px}
 .step{display:grid;grid-template-columns:38px 1fr;gap:16px;padding-bottom:26px;position:relative}
 .step:last-child{padding-bottom:0}
@@ -842,6 +856,18 @@ def state_cookie(path: str, state: str) -> str:
     return f"{STATE_COOKIE_NAME}={state}; Max-Age=900; Path={path}; SameSite=Lax; HttpOnly; Secure"
 
 
+def donation_options() -> str:
+    once = f'<a href="{html.escape(DONATE_URL)}" rel="noreferrer">Give once</a>'
+    if DONATE_URL != XR_DONATE or not BILLING_URL:
+        return f'<div class="giving">{once}</div>'
+    amounts = "".join(f'<a href="{url}" rel="noreferrer">${amount}/mo</a>'
+                      for amount, url in XR_MONTHLY.items())
+    return (f'<div class="giving">{once}<details><summary>Give monthly</summary>'
+            f'<div class="amounts">{amounts}</div><small>Renews monthly until canceled. '
+            f'<a href="{html.escape(BILLING_URL)}" rel="noreferrer">Manage or cancel</a>'
+            ' with your checkout email.</small></details></div>')
+
+
 def home(msg: str = "", form: dict | None = None) -> bytes:
     form = form or {}
     chans = {p: form.get(p, "") for p in LABEL}
@@ -864,8 +890,8 @@ def home(msg: str = "", form: dict | None = None) -> bytes:
     ga_note = " Visits are counted with Google Analytics." if GA_ID else ""
     if DONATE_URL:
         pricing = ('<span class="chip">Free for every streamer, every channel.</span>'
-                   '<p class="pricing">LiveChat XR runs on donations. If it helps your streams, '
-                   f'<a href="{html.escape(DONATE_URL)}">chip in what you like</a>.</p>'
+                   '<p class="pricing">Optional donations help keep LiveChat XR online.</p>'
+                   f'{donation_options()}'
                    '<p class="hint">Posts carry a one-line LiveChat XR tag.</p>')
         channels_hint = "Fill in any of them. All of them run in the same Discord channel."
     else:
@@ -1315,8 +1341,8 @@ class Handler(BaseHTTPRequestHandler):
                      if r.get("guild_id") and r.get("channel_id") else "")
         billing = ""
         if DONATE_URL and plan(r) != "paid":
-            billing = ('<div class="box"><b>Free: all your channels run.</b> LiveChat XR runs on donations. '
-                       f'<a href="{html.escape(DONATE_URL)}">Support it</a> if it helps your streams.</div>')
+            billing = ('<div class="box"><b>Free: all your channels run.</b> Support LiveChat XR if you like.'
+                       f'{donation_options()}</div>')
         elif plan(r) == "free":
             q = f"?client_reference_id={token}&prefilled_email={quote(r['email'])}"
             links = " · ".join(f'<a href="{html.escape(url + q)}">{label}</a>'
@@ -1596,6 +1622,10 @@ class Handler(BaseHTTPRequestHandler):
         if ev is None:
             return self.send(400, b"bad signature")
         obj = ev.get("data", {}).get("object", {})
+        # Payment Link metadata is copied to Checkout sessions. A donation never buys a plan,
+        # even if a visitor appends a registration reference to the public Stripe URL.
+        if (obj.get("metadata") or {}).get("purpose") == "project_donation":
+            return self.send(200, b"ok")
         if ev.get("type") == "checkout.session.completed" and obj.get("payment_status") == "paid":
             token = obj.get("client_reference_id") or ""
             with lock:

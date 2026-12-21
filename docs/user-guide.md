@@ -104,7 +104,7 @@ Twitch and YouTube retain permanent channel IDs and automatically follow renamed
 
 ## Pricing and billing
 
-With donation mode enabled (`DONATE_URL` set), the relay is free for every streamer and runs all your saved channels; it asks for [donations](https://buy.stripe.com/8x200kaXv3rQ5XmcV90x203) instead of charging. Donations are optional and do not change your plan. Anyone who subscribed earlier keeps that subscription until they cancel it (see below). The service still has a total capacity limit and can say it is full.
+With donation mode enabled (`DONATE_URL` set), the relay is free for every streamer and runs all your saved channels; it asks for [donations](https://buy.stripe.com/8x200kaXv3rQ5XmcV90x203) instead of charging. Choose **Give once** for any amount allowed by Stripe, or **Give monthly** for $3, $5, $10 or $25 per month on the hosted relay. Monthly support renews until canceled. Open **Give monthly → Manage or cancel** and enter the email you used at checkout. Donations are optional and do not change your plan. Anyone who subscribed earlier keeps that subscription until they cancel it (see below). The service still has a total capacity limit and can say it is full.
 
 Self-hosted servers without `DONATE_URL` retain priced mode: the first 5 registrations are lifetime founders with all channels free; later free registrations run the first filled channel (TikTok, then Twitch, then YouTube). Extra channels are saved and marked **waiting for upgrade**; paid users run all saved channels ($3 per month or $25 per year). Founder slots are per registration/webhook; updating the same webhook keeps that plan, and deleting a founder does not reopen a slot.
 
