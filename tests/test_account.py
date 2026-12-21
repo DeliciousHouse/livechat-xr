@@ -110,6 +110,23 @@ class Account(unittest.TestCase):
             server.regs[token]["plan"] = "paid"  # an existing subscriber still sees billing, not a donate ask
             self.assertNotIn(url, urllib.request.urlopen(f"{self.base}/m/{token}").read().decode())
 
+    def test_project_support_on_home_and_manage(self):
+        token = self.register()
+        portal = "https://billing.stripe.com/p/login/example"
+        with mock.patch.object(server, "DONATE_URL", server.XR_DONATE), mock.patch.object(server, "BILLING_URL", portal):
+            for path in ("/", f"/m/{token}"):
+                body = urllib.request.urlopen(self.base + path).read().decode()
+                self.assertIn(f'href="{server.XR_DONATE}"', body)
+                self.assertIn(f'href="{portal}"', body)
+                for amount in (3, 5, 10, 25):
+                    self.assertIn(f'href="{server.XR_MONTHLY[amount]}" rel="noreferrer">${amount}/mo</a>', body)
+            with mock.patch.object(server, "DONATE_URL", "https://example.org/tip"):
+                self.assertNotIn("Give monthly", server.home().decode())
+            with mock.patch.object(server, "BILLING_URL", ""):
+                self.assertNotIn("Give monthly", server.home().decode())
+            server.regs[token]["plan"] = "paid"
+            self.assertNotIn("Give monthly", urllib.request.urlopen(f"{self.base}/m/{token}").read().decode())
+
     def test_platform_icons_default_on_and_toggle_from_settings(self):
         token = self.register()
         self.assertTrue(server.regs[token]["platform_icons"])
