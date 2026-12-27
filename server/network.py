@@ -38,6 +38,8 @@ FRESH = {platform: max(1800, 2 * seconds) for platform, seconds in INTERVALS.ite
 # stuck worker call cannot silently stop discovery (Dec 4 2026: polls and incident DMs froze).
 POLL_TIMEOUT = 300
 MAINTAIN_TIMEOUT = 60
+# Samples precede upsert: allow that budget, the interval, the next collection, and scheduling slack.
+SOURCE_FRESHNESS = {"twitch": 900, "youtube": INTERVALS["youtube"] + 2 * POLL_TIMEOUT + 60}
 GAME = "Population: ONE"
 COMMANDS = [
     {"name": "network-status", "description": "Check private Pop1 discovery status", "type": 1},
@@ -574,20 +576,24 @@ class Network:
             in_window = 18 <= datetime.fromtimestamp(now, PACIFIC).hour < 23
             for platform, state in self.sources.items():
                 since = state["last_success"] or self.started_at
-                if state["delayed"] and state["success_streak"] >= 2 and now - since < 900:
+                stale = now - since >= SOURCE_FRESHNESS[platform]
+                if state["delayed"] and state["success_streak"] >= 2 and not stale:
                     state.update(delayed=False, incident_since=None)
                     notices.append(SOURCE_NAMES[platform] + " collector recovered after two successful polls. /admin")
-                elif not state["delayed"] and in_window and now - since >= 900:
+                elif not state["delayed"] and in_window and stale:
                     state.update(delayed=True, incident_since=since, success_streak=0)
                     stamp = datetime.fromtimestamp(since, PACIFIC).strftime("%H:%M %Z")
                     notices.append(f'{SOURCE_NAMES[platform]} collector stale since {stamp} ({state["error"] or "no successful poll"}). /admin')
-        for text in notices:
+        async def send_notice(text):
             try:
-                await self.notify_founder(text)
-            except asyncio.CancelledError:
-                raise
+                async with asyncio.timeout(MAINTAIN_TIMEOUT):
+                    await self.notify_founder(text)
+            except TimeoutError:
+                log.warning("Discovery maintenance: TimeoutError")
             except Exception as exc:
                 log.warning("Founder incident DM: %s", type(exc).__name__)
+
+        await asyncio.gather(*(send_notice(text) for text in notices))
 
     async def maintain(self):
         while not self.stopping.is_set():

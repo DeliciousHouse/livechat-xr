@@ -84,11 +84,18 @@ enforce listing ownership, fresh channel proof and separate founder authority.
 `None`). C consumes this exact state; do not create another incident timer.
 `record_poll(platform, *, error=None, now=None)` is the poll transition.
 `check_incidents(now=None)` attempts one founder notification on entry/recovery.
-`maintain()` performs off-loop expiry and incident checks in the existing runtime.
-Pacific 18:00 inclusive / 23:00 exclusive, 15-minute stale entry, two consecutive
-successful polls for recovery; failures reset the streak. Source state is in memory
-and restarts begin a new monitoring epoch. Founder delivery failure is logged,
-not retried on every maintenance tick. Discord transport retains bounded 429 retry.
+Incidents open from Pacific 18:00 inclusive to 23:00 exclusive at 15 minutes
+without success for Twitch and 41 minutes for YouTube (also the admin freshness
+limits). YouTube's sample timestamp precedes upsert, so its limit covers the
+30-minute completed-poll interval, two five-minute budgets (upsert and the next
+collection), and one minute of scheduling slack. Recovery requires two consecutive
+successful polls and a current last success; failures reset the streak. Source
+state is in memory; restarts begin a new monitoring epoch. `maintain()` runs
+off-loop expiry, incident checks, surface refresh and alerts. Notices from the
+same tick run concurrently, each with a 60-second timeout. A timeout is logged
+and does not skip another notice, surface refresh or alerts. Founder delivery
+failures do not retry on every maintenance tick;
+Discord transport retains its existing bounded 429 retry.
 Pinned `tzdata` supplies IANA data on Windows; timezone logic is stdlib `zoneinfo`.
 
 Required discovery names: `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`,
@@ -156,6 +163,7 @@ python -m unittest discover -s tests -v
 | T11 E1 separate sources, no initial poll, repeated stale ticks, failure resets two-success recovery | `test_network_operations.Incidents.test_independent_incidents_startup_repeats_and_two_good_polls` |
 | T11 Pacific window and both DST-change dates | `Incidents.test_window_boundaries_dst_and_disabled` |
 | T11 actual poll/maintenance state and notification transport/failure | `Incidents.test_runtime_maintenance_and_real_poll_use_same_state`, `test_founder_transport_and_notification_failure_do_not_repeat` |
+| Stalled notice does not starve a second source or maintenance | `tests.test_incident_timeout_isolation` |
 | T11 E5 panel ordering, healthy/off/stale/closed DMs, chat state, auth/XSS via local HTTP | `test_network_operations.AdminHTTP` |
 | T12 E2 concurrent writer and actual snapshot payload absence/allowlist | `test_network_backup.Snapshots.test_concurrent_online_snapshot_no_platform_bytes_or_shells` |
 | T12 actual archive members, JSON continuity, corrupt snapshot, missing DB, failed sanitizer/stale cleanup | `Snapshots.test_archive_contents_integrity_chat_only_and_corruption`, `test_failure_discards_stale_snapshot_and_temp_corruption_rejected` |
