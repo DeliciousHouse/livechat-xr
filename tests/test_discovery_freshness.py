@@ -60,7 +60,7 @@ class DiscoveryFreshness(unittest.IsolatedAsyncioTestCase):
 
     async def test_operational_render_and_watch_expire_together(self):
         n, t = self.net, self.now
-        for platform, limit in (('youtube', 2460), ('twitch', 1800)):
+        for platform, limit in (('youtube', 3600), ('twitch', 1800)):
             with self.subTest(platform=platform):
                 self.bind(platform, dict(row(), stream_id='abcdefghijk'))
                 with mock.patch.object(network.time, 'time', return_value=t + limit - 1):
@@ -100,19 +100,20 @@ class DiscoveryFreshness(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(n.store.discovery(), [])
                     self.assertIsNone(n.resolve_go(key))
 
-    async def test_extended_presence_is_not_title_proof_evidence(self):
+    async def test_youtube_title_proof_preserves_platform_freshness_boundary(self):
         n, t = self.net, self.now
         self.bind('youtube', dict(row(), stream_id='abcdefghijk'))
         n.api = mock.Mock(side_effect=[{'items': []}, {'items': [{
             'snippet': {'channelId': '42', 'title': 'proof-marker'},
             'liveStreamingDetails': {'actualStartTime': 'fixture'},
         }]}])
-        with mock.patch.object(network.time, 'time', return_value=t + 1799):
+        with mock.patch.object(network.time, 'time', return_value=t + 3599):
+            self.assertEqual(len(n.store.discovery()), 1)
             self.assertTrue(await n.proof_visible('youtube', '@streamer', '42', 'proof-marker'))
         n.api.reset_mock(side_effect=True)
         n.api.return_value = {'items': []}
-        with mock.patch.object(network.time, 'time', return_value=t + 1800):
-            self.assertEqual(len(n.store.discovery()), 1)
+        with mock.patch.object(network.time, 'time', return_value=t + 3600):
+            self.assertEqual(n.store.discovery(), [])
             self.assertFalse(await n.proof_visible('youtube', '@streamer', '42', 'proof-marker'))
         n.api.assert_called_once()  # Channel description only; no over-age video lookup.
 
@@ -122,32 +123,32 @@ class DiscoveryFreshness(unittest.IsolatedAsyncioTestCase):
         lid = self.bind('youtube', fixture)
         export = inspection.Projection(n, 'a' * 40)
         for platform in network.INTERVALS: n.record_poll(platform, now=t)
-        with mock.patch.object(network.time, 'time', return_value=t + 1799):
+        with mock.patch.object(network.time, 'time', return_value=t + 3599):
             packet = export.read()
             key, destination = next(iter(packet['watches'].items()))
             self.assertEqual(destination, 'https://www.youtube.com/watch?v=abcdefghijk')
-            self.assertEqual(export.presenter.resolve_go(key, limit=201, inspection=True), destination)
+            self.assertEqual(export.presenter.resolve_go(key, limit=201), destination)
             n.store.upsert_presence('youtube', [dict(fixture, viewers=None)], t)
             self.assertEqual(export.read()['availability'], 'unavailable')
+            self.assertEqual(n.store.matching_count(lid), (None, False))
         # Old YouTube sorts first by listing ID; a fresh Twitch row must fill a bounded lookup.
-        self.bind('twitch', row(), seen=t + 1800)
+        self.bind('twitch', row(), seen=t + 3600)
         n.record_poll('youtube', now=t)
-        n.record_poll('twitch', now=t + 1800)
-        with mock.patch.object(network.time, 'time', return_value=t + 1800):
-            self.assertIsNone(export.presenter.resolve_go(key, limit=201, inspection=True))
+        n.record_poll('twitch', now=t + 3600)
+        with mock.patch.object(network.time, 'time', return_value=t + 3600):
+            self.assertIsNone(export.presenter.resolve_go(key, limit=201))
             with self.assertRaisesRegex(ValueError, 'expired observation'):
                 inspection.validate(inspection.encode(packet), export.revision, export.digest)
-            self.assertEqual(n.store.live_channels(limit=1)[0]['platform'], 'youtube')
             packet = export.read()
             self.assertEqual((packet['schema'], packet['source_revision'], packet['source_digest']),
                              (1, export.revision, export.digest))
             self.assertEqual((packet['eligible_count'], packet['unknown_primary_count']), (1, 0))
             self.assertEqual(set(packet['watches'].values()), {'https://www.twitch.tv/streamer'})
             self.assertNotIn('YouTube viewers:', packet['text'])
-            self.assertEqual(n.store.live_channels(inspection=True, limit=1)[0]['platform'], 'twitch')
-            n.store.upsert_presence('twitch', [], t + 1800)
+            self.assertEqual(n.store.live_channels(limit=1)[0]['platform'], 'twitch')
+            n.store.upsert_presence('twitch', [], t + 3600)
             self.assertEqual(export.read()['availability'], 'unavailable')
-            self.assertEqual(n.store.matching_count(lid), (None, False))
+            self.assertEqual(n.store.matching_count(lid), (2, True))
 
     async def test_stalled_notice_allows_same_tick_and_next_tick(self):
         n, now = self.net, self.now + 900

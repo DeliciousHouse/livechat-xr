@@ -45,13 +45,12 @@ minutes. Startup with no polls is timed from network start; admin doesn't call a
 source current until it has a successful, unexpired poll and no current error.
 An incident attempts one founder DM on entry and one on recovery, after two
 consecutive successful polls with a current last success. An incident-notification
-timeout is logged without retrying the same edge or stopping the list/alerts tick.
-Operational discovery and Watch expire at 30 minutes for Twitch and 41 for
-YouTube; [inspection evidence](inspection.md) stays strictly under 30 minutes.
-Persisted closed-DM counts are separate
-rows. The same `Network.snapshot()` fields feed later surfaces; no second timer
-or duplicated banner state is needed. This cannot alert when Dora/the whole
-relay is down; external uptime detection stays deferred.
+timeout is logged without retrying the same edge, blocking another source's DM,
+or stopping the list/alerts tick. Discovery, Watch and [inspector rows](inspection.md)
+expire at 30 minutes for Twitch and 60 for YouTube, independently of poll health.
+Persisted closed-DM counts are separate rows. The same `Network.snapshot()` fields
+feed later surfaces; no second timer or duplicated banner state is needed. This
+cannot alert when the whole relay is down; external uptime detection stays deferred.
 
 ## Discovery backup and restore
 

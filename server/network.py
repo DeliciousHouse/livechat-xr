@@ -31,13 +31,15 @@ REQUIRED = ("DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "POP1_LIVE_APPLICATION_ID
 # ran out around 6:30 PM Pacific on Dec 6 and Dec 7, so evening streams went undiscovered until the
 # midnight Pacific reset. Lower this again once the requested quota increase is granted.
 INTERVALS = {"twitch": 300, "youtube": 1800}
+# How long a stream counts as live after its last observation. It must outlast the poll interval,
+# or a YouTube stream drops off /live and its Watch link 404s between two healthy polls (Dec 13 2026).
+FRESH = {platform: max(1800, 2 * seconds) for platform, seconds in INTERVALS.items()}
 # A collector or maintenance step that runs longer than this is abandoned and logged, so one
 # stuck worker call cannot silently stop discovery (Dec 4 2026: polls and incident DMs froze).
 POLL_TIMEOUT = 300
 MAINTAIN_TIMEOUT = 60
 # Samples precede upsert: allow that budget, the interval, the next collection, and scheduling slack.
 SOURCE_FRESHNESS = {"twitch": 900, "youtube": INTERVALS["youtube"] + 2 * POLL_TIMEOUT + 60}
-BASE_PRESENCE_TTL = 1800  # Twitch presence and schema-1 inspection evidence.
 GAME = "Population: ONE"
 COMMANDS = [
     {"name": "network-status", "description": "Check private Pop1 discovery status", "type": 1},
@@ -136,11 +138,6 @@ def message(text, *, viewer_role=None):
         allowed["roles"] = [viewer_role]
         text += " <@&" + viewer_role + ">"
     return {"content": text, "allowed_mentions": allowed, "flags": 4}
-
-
-def presence_ttl(platform, *, inspection=False):
-    if platform == "youtube" and not inspection: return SOURCE_FRESHNESS[platform]
-    return BASE_PRESENCE_TTL
 
 
 class Store:
@@ -416,9 +413,9 @@ class Store:
                     AND (p.seen_at IS NULL OR p.seen_at<=0 OR p.seen_at>? OR
                          c.observed_at IS NULL OR c.observed_at<=0 OR c.observed_at>?) LIMIT 1""", (now, now)).fetchone()
                 if missing: raise ValueError("observation unavailable")
-            channels = self.live_channels(now, limit=201, inspection=True)
+            channels = self.live_channels(now, limit=201)
             if len(channels) > 200: raise ValueError("inspection capacity exceeded")
-            primary = self.discovery(now, limit=201, inspection=True)
+            primary = self.discovery(now, limit=201)
             rows = []
             for r in primary:
                 profile = self.profile(r["listing_id"])
@@ -440,22 +437,20 @@ class Store:
             for c in channels: first.setdefault(c["listing_id"], c)
             return {"rows": rows, "unknown_primary_count": sum(c["viewers"] is None for c in first.values())}
 
-    def live_channels(self, now=None, *, limit=None, inspection=False):
+    def live_channels(self, now=None, *, limit=None):
         """Verified, consenting live channels with raw per-platform counts (including None)."""
         now = time.time() if now is None else now
         with self.connect(readonly=True, bounded=limit is not None) as db:
             return [dict(r) for r in db.execute("""SELECT c.*, p.title,p.viewers,p.stream_id,p.seen_at,p.game
                 FROM channels c JOIN listings l ON l.id=c.listing_id JOIN live_streams p ON p.channel_id=c.id
                 WHERE l.opted_in=1 AND l.review_status='reviewed' AND c.verified=1 AND p.live=1
-                AND p.seen_at>CASE WHEN c.platform='youtube' THEN ? ELSE ? END
-                ORDER BY c.listing_id,c.platform,c.id LIMIT ?""",
-                (now - presence_ttl("youtube", inspection=inspection), now - BASE_PRESENCE_TTL,
-                 -1 if limit is None else limit))]
+                AND p.seen_at>(CASE c.platform WHEN 'youtube' THEN ? ELSE ? END)
+                ORDER BY c.listing_id,c.platform,c.id LIMIT ?""", (now - FRESH["youtube"], now - FRESH["twitch"], -1 if limit is None else limit))]
 
-    def discovery(self, now=None, *, limit=None, inspection=False):
+    def discovery(self, now=None, *, limit=None):
         # Twitch sorts before YouTube. Choose live primary BEFORE examining its count.
         primary = {}
-        for row in self.live_channels(now, limit=limit, inspection=inspection): primary.setdefault(row["listing_id"], row)
+        for row in self.live_channels(now, limit=limit): primary.setdefault(row["listing_id"], row)
         return sorted((r for r in primary.values() if r["game"] == GAME and r["viewers"] is not None
                        and 0 <= r["viewers"] <= 10), key=lambda r: (r["viewers"], r["id"]))
 
@@ -589,23 +584,22 @@ class Network:
                     state.update(delayed=True, incident_since=since, success_streak=0)
                     stamp = datetime.fromtimestamp(since, PACIFIC).strftime("%H:%M %Z")
                     notices.append(f'{SOURCE_NAMES[platform]} collector stale since {stamp} ({state["error"] or "no successful poll"}). /admin')
-        for text in notices:
+        async def send_notice(text):
             try:
-                await self.notify_founder(text)
-            except asyncio.CancelledError:
-                raise
+                async with asyncio.timeout(MAINTAIN_TIMEOUT):
+                    await self.notify_founder(text)
+            except TimeoutError:
+                log.warning("Discovery maintenance: TimeoutError")
             except Exception as exc:
                 log.warning("Founder incident DM: %s", type(exc).__name__)
+
+        await asyncio.gather(*(send_notice(text) for text in notices))
 
     async def maintain(self):
         while not self.stopping.is_set():
             try:
                 await asyncio.wait_for(self.offload(self.store.expire), MAINTAIN_TIMEOUT)
-                try:
-                    async with asyncio.timeout(MAINTAIN_TIMEOUT):
-                        await self.check_incidents()
-                except TimeoutError:
-                    log.warning("Discovery maintenance: TimeoutError")
+                await self.check_incidents()
                 await asyncio.wait_for(self.surface_tick(), MAINTAIN_TIMEOUT)
                 await asyncio.wait_for(self.check_alerts(), MAINTAIN_TIMEOUT)
             except asyncio.CancelledError:
@@ -833,33 +827,31 @@ class Network:
             return False
         return True
 
-    def go_link(self, channel, *, inspection=False):
+    def go_link(self, channel):
         destination = ("https://www.twitch.tv/" + channel["handle"] if channel["platform"] == "twitch"
                        else "https://www.youtube.com/watch?v=" + channel["stream_id"])
         if not safe_destination(destination): return None
         key = (channel["listing_id"], channel["platform"], channel["stream_id"], destination)
         with self.guard:
             now = time.time()
-            expires = min(now + 86400, channel["seen_at"] + presence_ttl(channel["platform"], inspection=inspection))
             self.go = {k: v for k, v in self.go.items() if v["expires"] > now}
             opaque = next((k for k, v in self.go.items() if v["key"] == key), None)
             if opaque is None:
                 if len(self.go) >= 10000: return None
                 opaque = secrets.token_urlsafe(16)
-                self.go[opaque] = {"key": key, "expires": expires, "posted": False}
+                self.go[opaque] = {"key": key, "expires": min(now + 86400, channel["seen_at"] + FRESH[channel["platform"]]), "posted": False}
             else:
-                self.go[opaque]["expires"] = expires
+                self.go[opaque]["expires"] = min(now + 86400, channel["seen_at"] + FRESH[channel["platform"]])
         return self.config.get("PUBLIC_URL", "https://livechat.deliciouswines.org").rstrip("/") + "/go/" + opaque
 
-    def resolve_go(self, opaque_id, *, limit=None, inspection=False):
+    def resolve_go(self, opaque_id, *, limit=None):
         if not self.enabled or not isinstance(opaque_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{22}", opaque_id): return None
-        now = time.time()
         with self.guard:
             entry = self.go.get(opaque_id)
-            if not entry or entry["expires"] <= now: return None
+            if not entry or entry["expires"] <= time.time(): return None
             lid, platform, stream, destination = entry["key"]
         # Recheck durable consent and current live state even if removal came through a future HTTP caller.
-        for c in self.store.live_channels(now, limit=limit, inspection=inspection):
+        for c in self.store.live_channels(limit=limit):
             if (c["listing_id"], c["platform"], c["stream_id"]) == (lid, platform, stream):
                 expected = ("https://www.twitch.tv/" + c["handle"] if platform == "twitch"
                             else "https://www.youtube.com/watch?v=" + c["stream_id"])
@@ -875,9 +867,8 @@ class Network:
             start = int(local.replace(hour=18, minute=0, second=0, microsecond=0).timestamp())
             end = int(local.replace(hour=23, minute=0, second=0, microsecond=0).timestamp())
             return authored(f"The list updates <t:{start}:t>–<t:{end}:t> each night (your time). /live works anytime.")
-        limit = 201 if inspection else None
-        primary = await self.offload(self.store.discovery, now, limit=limit, inspection=inspection)
-        channels = await self.offload(self.store.live_channels, now, limit=limit, inspection=inspection)
+        primary = await self.offload(self.store.discovery, now, **({"limit": 201} if inspection else {}))
+        channels = await self.offload(self.store.live_channels, now, **({"limit": 201} if inspection else {}))
         stamps = [int(s["last_success"]) for s in state["sources"].values() if s["last_success"]]
         stamp = min(stamps) if stamps else int(self.started_at)
         warnings = [f'⚠ {SOURCE_NAMES[p]} streams delayed since <t:{int(s["incident_since"] or self.started_at)}:R> · others current'
@@ -903,7 +894,7 @@ class Network:
             for c in live:
                 label = SOURCE_NAMES[c["platform"]]
                 counts.append(label + (" viewers: " if inspection else " ") + (str(c["viewers"]) if c["viewers"] is not None else "unknown"))
-                url = self.go_link(c, inspection=inspection)
+                url = self.go_link(c)
                 if url: links.append(f"[Watch on {label}]({url})")
             age = max(0, int((now - r["seen_at"]) // 60))
             rows.append(" · ".join([f"**{name}**"] + counts + links) + (f" · last seen {age} min ago" if age >= 15 else ""))
@@ -1127,7 +1118,7 @@ class Network:
             def observed_videos():
                 with self.store.connect() as db:
                     return [r[0] for r in db.execute("SELECT p.stream_id FROM live_streams p JOIN channels c ON c.id=p.channel_id "
-                        "WHERE c.platform='youtube' AND c.platform_id=? AND p.seen_at>?", (platform_id, time.time() - 1800))]
+                        "WHERE c.platform='youtube' AND c.platform_id=? AND p.seen_at>?", (platform_id, time.time() - FRESH["youtube"]))]
             video_ids = await self.offload(observed_videos)
         if not video_ids: return False
         body = await self.offload(self.api, "https://www.googleapis.com/youtube/v3/videos", dict(

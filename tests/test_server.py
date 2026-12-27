@@ -363,6 +363,10 @@ class Server(unittest.TestCase):
                 mock.patch.object(server, "STRIPE_SECRET", "whsec_test"):
             before = dict(server.regs[token])
             self.assertEqual(self.webhook_event({"type": "checkout.session.completed", "data": {"object": {
+                "payment_status": "paid", "subscription": "sub_support", "client_reference_id": token,
+                "metadata": {"purpose": "project_donation"}}}}), 200)
+            self.assertEqual(server.regs[token], before)
+            self.assertEqual(self.webhook_event({"type": "checkout.session.completed", "data": {"object": {
                 "payment_status": "paid"}}}), 200)
             self.assertEqual(server.regs[token], before)
             self.assertEqual(self.webhook_event({"type": "customer.subscription.deleted", "data": {"object": {

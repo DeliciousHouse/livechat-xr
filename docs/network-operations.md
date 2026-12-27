@@ -60,14 +60,12 @@ enforce listing ownership, fresh channel proof and separate founder authority.
   maintenance task; snapshot/restore apply removal expiry independently.
 - `listing(listing_id)`, `channels()`: detached internal records, **not public
   eligibility APIs**. Do not display their collector-only/unbound entries.
-- `live_channels(now=None, *, limit=None, inspection=False)`: verified, consenting,
-  reviewed channels with raw viewer counts (including `None`). Operational
-  presence is strictly under 30 minutes for Twitch and 41 minutes for YouTube.
-  Inspection keeps the strict under-30-minute window for both sources. Freshness
-  is applied before the row limit. No TikTok presence or change to ownership proof.
-- `discovery(now=None, *, limit=None, inspection=False)`: one primary row per eligible
-  listing. After freshness filtering, the first live platform in Twitch → YouTube
-  order is selected **before** count filtering. Primary must
+- `live_channels(now=None)`: verified/consenting/reviewed current channels younger
+  than 30 minutes for Twitch or 60 minutes for YouTube, with independent raw
+  viewer counts (including `None`). Used
+  by C for per-platform labels/links. No TikTok presence.
+- `discovery(now=None)`: one primary row per eligible listing. First live platform
+  in Twitch → YouTube order is selected **before** count filtering. Primary must
   be Pop1 with a known 0–10 raw count. Unknown never becomes zero, never uses a
   known secondary or a peak. No cross-platform sum/max. C owns the complete list
   renderer, freshness copy and downstream matching/notification eligibility.
@@ -93,9 +91,10 @@ limits). YouTube's sample timestamp precedes upsert, so its limit covers the
 collection), and one minute of scheduling slack. Recovery requires two consecutive
 successful polls and a current last success; failures reset the streak. Source
 state is in memory; restarts begin a new monitoring epoch. `maintain()` runs
-off-loop expiry, incident checks, surface refresh and alerts. An incident step
-that exceeds 60 seconds logs the timeout and does not skip surface refresh or
-alerts. Founder delivery failures do not retry on every maintenance tick;
+off-loop expiry, incident checks, surface refresh and alerts. Notices from the
+same tick run concurrently, each with a 60-second timeout. A timeout is logged
+and does not skip another notice, surface refresh or alerts. Founder delivery
+failures do not retry on every maintenance tick;
 Discord transport retains its existing bounded 429 retry.
 Pinned `tzdata` supplies IANA data on Windows; timezone logic is stdlib `zoneinfo`.
 
@@ -164,6 +163,7 @@ python -m unittest discover -s tests -v
 | T11 E1 separate sources, no initial poll, repeated stale ticks, failure resets two-success recovery | `test_network_operations.Incidents.test_independent_incidents_startup_repeats_and_two_good_polls` |
 | T11 Pacific window and both DST-change dates | `Incidents.test_window_boundaries_dst_and_disabled` |
 | T11 actual poll/maintenance state and notification transport/failure | `Incidents.test_runtime_maintenance_and_real_poll_use_same_state`, `test_founder_transport_and_notification_failure_do_not_repeat` |
+| Stalled notice does not starve a second source or maintenance | `tests.test_incident_timeout_isolation` |
 | T11 E5 panel ordering, healthy/off/stale/closed DMs, chat state, auth/XSS via local HTTP | `test_network_operations.AdminHTTP` |
 | T12 E2 concurrent writer and actual snapshot payload absence/allowlist | `test_network_backup.Snapshots.test_concurrent_online_snapshot_no_platform_bytes_or_shells` |
 | T12 actual archive members, JSON continuity, corrupt snapshot, missing DB, failed sanitizer/stale cleanup | `Snapshots.test_archive_contents_integrity_chat_only_and_corruption`, `test_failure_discards_stale_snapshot_and_temp_corruption_rejected` |
@@ -230,9 +230,9 @@ completion and verify its merge SHA on main before editing these hotspots.
 - `Network.resolve_go(opaque_id)` is synchronous for threaded HTTP handlers.
   Returns an allowlisted platform HTTPS destination or `None`. Renderer-generated
   random 128-bit mappings hold listing/platform/stream/destination, expiry and
-  publication state **in memory only**. Expiry follows the operational live-data
-  window (Twitch 30 minutes, YouTube 41 minutes, never beyond 24 hours). The
-  inspector uses its separate 30-minute evidence window. Removal/restart invalidates links.
+  publication state **in memory only**. Links expire no later than the stream's
+  presence deadline (30 minutes after last seen for Twitch, 60 for YouTube, and
+  never beyond 24 hours); removal/restart invalidates links.
   Resolution rechecks current verified consent/stream and exact destination.
   `/go/<id>` returns immediate 302/404, no-store/no-referrer, zero response body,
   no cookie, analytics, redirect access-log trail, or management token. Queries,

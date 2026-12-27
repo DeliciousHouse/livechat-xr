@@ -42,7 +42,7 @@ class DiscoveryCadence(unittest.IsolatedAsyncioTestCase):
     async def test_stuck_incident_notification_does_not_block_maintenance(self):
         n = self.net
         reached = asyncio.Event()
-        async def stuck():
+        async def stuck(_):
             reached.set()
             await asyncio.Event().wait()
         sleeper = asyncio.sleep
@@ -51,11 +51,12 @@ class DiscoveryCadence(unittest.IsolatedAsyncioTestCase):
             await sleeper(0)
         # The short budget targets the stalled incident, not thread/SQLite startup.
         # Stub the other steps here so evening runs also stay offline.
-        with mock.patch.object(n, 'offload', new_callable=mock.AsyncMock), \
+        with mock.patch.object(network.time, 'time', return_value=self.now + 900), \
+                mock.patch.object(n, 'offload', new_callable=mock.AsyncMock), \
                 mock.patch.object(n, 'surface_tick', new_callable=mock.AsyncMock), \
                 mock.patch.object(n, 'check_alerts', new_callable=mock.AsyncMock), \
                 mock.patch.object(network, 'MAINTAIN_TIMEOUT', 0.03), \
-                mock.patch.object(n, 'check_incidents', side_effect=stuck), \
+                mock.patch.object(n, 'notify_founder', side_effect=stuck), \
                 mock.patch.object(network.asyncio, 'sleep', side_effect=stop_after_tick):
             task = asyncio.create_task(n.maintain())
             with self.assertLogs('network', level='WARNING') as logs:
