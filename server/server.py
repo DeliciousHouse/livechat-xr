@@ -597,7 +597,8 @@ a{color:var(--link)}
 .brand{font-weight:800;color:var(--text);text-decoration:none}
 .brand img{display:block;width:195px;height:auto}
 .site{flex-wrap:wrap;gap:12px}
-.site nav a{color:var(--label);text-decoration:none;margin-left:18px}
+.site nav{display:flex;flex-wrap:wrap;gap:8px 18px}
+.site nav a{color:var(--muted);text-decoration:none;white-space:nowrap}
 main{max-width:600px;margin:0 auto;padding:20px 20px 60px}
 h1{font-size:32px;line-height:36px;font-weight:800;margin:0 0 14px}
 h2{font-size:19px;line-height:24px;font-weight:800;margin:6px 0 12px}
@@ -622,11 +623,11 @@ color:#f2f2f2;font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;bo
 .qn .hd b{color:#f2f2f2;font-weight:600}
 .qn .ti{font-weight:600;margin:1px 0 2px}
 .qn .bd{color:#d9dadd;white-space:pre-line}
-.cap{margin:8px 0 18px;font-size:13px;line-height:20px;color:var(--faint)}
+.cap{margin:8px 0 18px;font-size:14px;line-height:20px;color:var(--text-2)}
 .chip{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--chip);border:1px solid #ffc44055;color:var(--accent-soft);font-size:14px;font-weight:600}
 .pricing{color:var(--text-2);margin:12px 0 0}
 .giving{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:8px 18px;margin-top:8px}
-.giving summary{color:var(--link);cursor:pointer;text-decoration:underline}
+.giving summary,.giving>a{color:var(--link);cursor:pointer;text-decoration:underline;min-height:44px;padding:10px 5px}
 .giving details[open]{flex-basis:100%;text-align:center}
 .amounts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
 .amounts a{padding:10px 14px;border:1px solid var(--line-field);border-radius:12px;text-decoration:none;font-weight:600}
@@ -663,7 +664,7 @@ footer a{color:var(--label)}
 @media (max-width:768px){.hero h1{font-size:44px;line-height:46px}}
 @media (max-width:600px){.hero h1{font-size:36px;line-height:39px}.sub{font-size:16px;line-height:25px}.two{grid-template-columns:1fr}.card{padding:22px}}
 @media (max-width:375px){main{padding-left:14px;padding-right:14px}.card{padding:18px}.step{grid-template-columns:32px 1fr;gap:12px}
-.n{width:32px;height:32px;font-size:15px}.step:not(:last-child)::before{left:15px;top:36px}.site nav a{margin-left:12px}}
+.n{width:32px;height:32px;font-size:15px}.step:not(:last-child)::before{left:15px;top:36px}.site nav{gap:8px 12px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 """
 
@@ -682,7 +683,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 
 DISCORD_ICON = ('<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>')
 
-# The Quest shows a stock Meta notification from the Discord app (no custom styling); the body is one chat.batch().
+# Illustrative example only. Discord and the headset control notification display.
 HOME = """<div class="hero">
 <div class="qn" role="img" aria-label="Example Quest notification from Discord in #stream-chat: Sam sent Rose x10, BigFan: nice shot!, Mike: GG, plus 2 more">
 <div class="ic" aria-hidden="true">{icon}</div><div aria-hidden="true"><div class="hd"><b>Discord</b><span>now</span></div>
@@ -690,11 +691,11 @@ HOME = """<div class="hero">
 BigFan: nice shot!
 Mike: GG
 +2 more</div></div></div>
-<h1 data-pretext>Stream chat on your Quest, <em>through Discord.</em></h1>
-<p class="sub" data-pretext>You are mid-game, both hands on the controllers, and a message from your chat appears in front of you.</p>
+<p class="cap" data-pretext>Illustration, not a headset capture.</p>
+<h1 data-pretext>Keep up with stream chat <em>through Discord.</em></h1>
+<p class="sub" data-pretext>Both hands on the controllers? Send stream chat to a Discord channel you control, then test what shows up on your headset.</p>
 <p class="sub" data-pretext>TikTok LIVE, Twitch, YouTube or any mix. No PC needed. Requires Discord on your Quest.</p>
-<p class="cap" data-pretext>What you see in the headset: a normal Quest notification, mid-game.</p>
-{pricing}</div>
+<p><a href="#s1">Set up the Discord relay ↓</a></p>{pricing}</div>
 {msg}
 <form class="card" method="post" action="/register" aria-label="Set up LiveChat XR for Discord">
 <section class="step" aria-labelledby="s1"><div class="n" aria-hidden="true">1</div><div><h2 id="s1">Your channel</h2>
@@ -710,10 +711,18 @@ maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false">
 <section class="step" aria-labelledby="s2"><div class="n" aria-hidden="true">2</div><div><h2 id="s2">Connect Discord</h2>
 {discord}
 </div></section>
-<section class="step later" aria-labelledby="s3"><div class="n" aria-hidden="true">3</div><div><h2 id="s3">On your Quest</h2>
-<p data-pretext>Install Discord on your Quest if you have not already, open the channel, and set notifications to <b>All Messages</b>.</p></div></section>
+<section class="step later" aria-labelledby="s3"><div class="n" aria-hidden="true">3</div><div><h2 id="s3">Test on your Quest</h2>
+<p data-pretext>Install Discord on your Quest if you have not already, open the channel, and set notifications to <b>All Messages</b>.</p>
+<p style="margin-top:10px">Open your private manage page and choose <b>Send test message</b>. Check the Discord channel first, then test notifications with your game open.</p></div></section>
 </form>
 <p style="text-align:center"><a href="/recover">Already set up? Log in</a></p>
+<p style="text-align:center"><a href="https://github.com/DeliciousHouse/livechat-xr/blob/main/docs/user-guide.md#quest-first-run">Illustrated setup guide</a> · <a href="#relay-faq">Common questions</a></p>
+<section class="box" aria-labelledby="relay-faq"><h2 id="relay-faq">Common questions</h2>
+<details><summary>Quest standalone or PCVR?</summary><p>If the game runs on Quest, use the Discord relay. Discord and Quest control notifications. If your game runs on a Windows PC, <a href="/download">the separate PC overlay</a> needs OpenXR and Direct3D 11.</p></details>
+<details><summary>What is a Discord webhook?</summary><p>It is a private address that lets the relay post into one Discord channel. Hosted Discord sign-in creates it for you. Treat the address like a password.</p></details>
+<details><summary>What happens to my chat?</summary><p>Chat text goes to Discord and is not archived by this relay. The relay stores account and delivery information it needs to run. See <a href="/privacy">the full privacy policy</a>.</p></details>
+<details><summary>How do I stop the relay or cancel a payment?</summary><p><b>Stop and delete</b> on the manage page stops the relay and removes your active registration. It does not cancel recurring payments. For monthly support, go to <b>Give monthly → Manage or cancel</b> on this page and sign in with the email you used at checkout. For a paid plan, use <b>Manage billing or cancel</b> on the manage page.</p></details>
+</section>
 <footer>Your Discord username and email (or the name and email you type) are only used to know who is using it
 and to let you log in.{ga_note} Your webhook URL is only used to post your chat.
 Mentions are disabled, so chat can't ping anyone.<br><a href="https://github.com/DeliciousHouse/livechat-xr">Open source on GitHub</a> ·
@@ -889,8 +898,8 @@ def home(msg: str = "", form: dict | None = None) -> bytes:
                    + '<button class="cta" style="margin-top:14px">Connect</button>' + MANUAL_WEBHOOK)
     ga_note = " Visits are counted with Google Analytics." if GA_ID else ""
     if DONATE_URL:
-        pricing = ('<span class="chip">Free for every streamer, every channel.</span>'
-                   '<p class="pricing">Optional donations help keep LiveChat XR online.</p>'
+        pricing = ('<span class="chip">Free to use. No checkout to set up chat.</span>'
+                   '<p class="pricing">Every saved channel is free. Want to help keep the relay online? Give once or monthly. Giving does not unlock channels.</p>'
                    f'{donation_options()}'
                    '<p class="hint">Posts carry a one-line LiveChat XR tag.</p>')
         channels_hint = "Fill in any of them. All of them run in the same Discord channel."

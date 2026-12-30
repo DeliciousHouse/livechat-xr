@@ -4,7 +4,9 @@
 
 The approved Visor App Tile assets and their source/licence are in [assets/brand](assets/brand); see the [brand guide](docs/brand.md).
 
-Read TikTok LIVE, Twitch or YouTube chat while playing VR. Choose the path that matches where your game runs.
+**Catch chat between shots.** If the game runs on your PC, LiveChat XR puts a few lines of stream chat in a small Windows PCVR banner. If the game runs on your Quest, use the separate hosted relay to send chat to Discord. Both routes support TikTok LIVE, Twitch and YouTube.
+
+**The Windows app and hosted relay are free to use.** No checkout is required to connect your channels. Hosted one-time and monthly contributions are optional and do not unlock features.
 
 | Path | How it works | Start here |
 |---|---|---|
