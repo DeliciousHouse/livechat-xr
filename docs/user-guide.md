@@ -49,6 +49,12 @@ The app reads stream chat; the VR layer draws it inside the chosen PC game. Rest
 
 ## Quest first run
 
+At a glance: **enter your stream → connect Discord → test on Quest**. The screenshots show the relay setup page, not the Discord permission screen or actual headset notifications.
+
+1. **Enter your stream.** Open the [free relay](https://livechat.deliciouswines.org/) and enter any of the supported channels. ![Step 1: empty channel fields](images/quest-s1.png)
+2. **Connect Discord.** Pick a text channel in a server you control. ![Step 2: Discord sign-in button and channel instructions](images/quest-s2.png)
+3. **Test on Quest.** Confirm delivery in Discord first, then check notifications with your game open. ![Step 3: the relay’s Quest instructions](images/quest-s3.png)
+
 ### Step 1: Install Discord on the headset
 
 On Quest, open **Meta Horizon Store**, search for **Discord**, select **Install** or **Get**, then open it and sign in to your Discord account. You do not need a new account or the Windows installer. Discord's [official Quest announcement](https://discord.com/blog/discord-is-now-on-meta-quest-reach-out-to-your-servers-while-in-vr) links its setup FAQ; the [store page](https://www.meta.com/experiences/discord/25956082250713643/) lists availability. If the app is unavailable for your device/account, use Meta support rather than an unofficial APK.
@@ -118,7 +124,7 @@ On a paid registration's manage page, select **Manage billing or cancel**. Sign 
 
 ### Privacy
 
-Read the hosted [Privacy page](https://livechat.deliciouswines.org/privacy). The relay stores name/email, stream channel, webhook, subscription ID when paid and delivery/failure counts. It passes chat to Discord rather than keeping a chat archive. Public pages may use Google Analytics when configured. Deletion removes the registration immediately; the published policy says backup copies roll off within 90 days. Discord and Stripe have their own policies. The PC app writes the latest banner locally and may log connection information; keep its config and logs private.
+Read the hosted [Privacy page](https://livechat.deliciouswines.org/privacy). The relay stores account and channel settings, the webhook, subscription ID when applicable and delivery information. It passes chat text to Discord rather than keeping a chat archive. Public pages may use Google Analytics. **Stop and delete** removes the active registration; logs, summaries and historic backups are separate and do not have a single verified erasure deadline. Discord and Stripe have their own policies. The PC app writes the latest banner locally and may log connection information; keep its config and logs private.
 
 ## Troubleshooting
 

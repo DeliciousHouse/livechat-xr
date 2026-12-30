@@ -666,7 +666,18 @@ class Server(unittest.TestCase):
                       'No PC needed. Requires Discord on your Quest.</p>', body)
         self.assertIn('<p data-pretext>Install Discord on your Quest if you have not already, '
                       'open the channel, and set notifications to <b>All Messages</b>.</p>', body)
+        self.assertIn('Open your private manage page and choose <b>Send test message</b>', body)
+        self.assertIn('Check the Discord channel first', body)
+        self.assertIn('Illustration, not a headset capture.', body)
+        self.assertNotIn('What you see in the headset:', body)
         self.assertNotIn("nothing to install", body)
+
+    def test_hosted_home_separates_free_setup_from_donations(self):
+        with mock.patch.object(server, 'DONATE_URL', 'https://buy.stripe.com/example'):
+            body = urllib.request.urlopen(self.base + '/').read().decode()
+        self.assertIn('Free to use. No checkout to set up chat.', body)
+        self.assertIn('Giving does not unlock channels.', body)
+        self.assertNotIn('First 5 streamers', body)
 
     def test_home_assets(self):
         home = urllib.request.urlopen(self.base + "/").read().decode()
