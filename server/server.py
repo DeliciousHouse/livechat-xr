@@ -721,7 +721,7 @@ maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false">
 <details><summary>Quest standalone or PCVR?</summary><p>If the game runs on Quest, use the Discord relay. Discord and Quest control notifications. If your game runs on a Windows PC, <a href="/download">the separate PC overlay</a> needs OpenXR and Direct3D 11.</p></details>
 <details><summary>What is a Discord webhook?</summary><p>It is a private address that lets the relay post into one Discord channel. Hosted Discord sign-in creates it for you. Treat the address like a password.</p></details>
 <details><summary>What happens to my chat?</summary><p>Chat text goes to Discord and is not archived by this relay. The relay stores account and delivery information it needs to run. See <a href="/privacy">the full privacy policy</a>.</p></details>
-<details><summary>How do I stop the relay or cancel a payment?</summary><p><b>Stop and delete</b> on the manage page stops the relay and removes your active registration. It does not cancel recurring payments. For monthly support, go to <b>Give monthly → Manage or cancel</b> on this page and sign in with the email you used at checkout. For a paid plan, use <b>Manage billing or cancel</b> on the manage page.</p></details>
+<details><summary>How do I stop the relay or cancel a payment?</summary><p><b>Stop and delete</b> on the manage page stops the relay and removes your active registration. It does not cancel recurring payments. For monthly support, use the billing link under the monthly options on this page and sign in with your checkout email, if those options are enabled. For a paid plan, use <b>Manage billing or cancel</b> on the manage page.</p></details>
 </section>
 <footer>Your Discord username and email (or the name and email you type) are only used to know who is using it
 and to let you log in.{ga_note} Your webhook URL is only used to post your chat.
@@ -899,7 +899,7 @@ def home(msg: str = "", form: dict | None = None) -> bytes:
     ga_note = " Visits are counted with Google Analytics." if GA_ID else ""
     if DONATE_URL:
         pricing = ('<span class="chip">Free to use. No checkout to set up chat.</span>'
-                   '<p class="pricing">Every saved channel is free. Want to help keep the relay online? Give once or monthly. Giving does not unlock channels.</p>'
+                   '<p class="pricing">Every saved channel is free. Optional contributions help keep the relay online. Giving does not unlock channels.</p>'
                    f'{donation_options()}'
                    '<p class="hint">Posts carry a one-line LiveChat XR tag.</p>')
         channels_hint = "Fill in any of them. All of them run in the same Discord channel."
